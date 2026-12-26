@@ -133,6 +133,60 @@ function startProdBackend(extraEnv) {
   });
 }
 
+function backendOutput(result) {
+  return `${result.stdout || ''}\n${result.stderr || ''}`;
+}
+
+function rejectedBeforeNest(result, reason) {
+  const output = backendOutput(result);
+  return result.status !== 0 && reason.test(output) && !/Starting Nest application/i.test(output);
+}
+
+async function startDevBackendBriefly() {
+  const child = spawn(process.execPath, ['dist/main.js'], {
+    cwd: BACKEND,
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      PORT: '4012',
+      DATABASE_URL: 'mysql://blog_user:blog_pass_change_me@127.0.0.1:3306/blog_mvp?charset=utf8mb4',
+      JWT_SECRET: 'replace-with-at-least-32-chars-random-secret',
+      REVALIDATE_SECRET: 'replace-with-shared-revalidate-secret',
+      COOKIE_SECURE: 'false',
+      TRUSTED_PROXIES: '127.0.0.1,::1',
+      DEFAULT_SITE_URL: 'http://localhost:3000',
+      ADMIN_PASSWORD: 'ChangeMe_2026!',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', (chunk) => {
+    output += chunk.toString('utf8');
+  });
+  child.stderr.on('data', (chunk) => {
+    output += chunk.toString('utf8');
+  });
+  const started = await Promise.race([
+    new Promise((resolve) => {
+      const timer = setInterval(() => {
+        if (/Nest application successfully started/i.test(output)) {
+          clearInterval(timer);
+          resolve(true);
+        }
+        if (child.exitCode !== null) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 100);
+    }),
+    sleep(8000).then(() => false),
+  ]);
+  child.kill('SIGTERM');
+  await sleep(400);
+  if (child.exitCode === null) child.kill('SIGKILL');
+  return { started, output, status: child.exitCode };
+}
+
 async function main() {
   const jar = {};
   const unauth = await req('/admin/export');
@@ -272,6 +326,51 @@ async function main() {
     `status=${weakCookie.status} err=${(weakCookie.stderr || weakCookie.stdout || '').slice(0, 240)}`,
   );
 
+  const adminPlaceholder = startProdBackend({ ADMIN_PASSWORD: 'replace-with-strong-admin-password' });
+  rec(
+    '生产占位 ADMIN_PASSWORD 拒绝启动',
+    rejectedBeforeNest(adminPlaceholder, /ADMIN_PASSWORD/i),
+    `status=${adminPlaceholder.status} err=${backendOutput(adminPlaceholder).slice(0, 240)}`,
+  );
+
+  const adminWeak = startProdBackend({ ADMIN_PASSWORD: 'password123456' });
+  rec(
+    '生产弱口令 password123456 拒绝启动',
+    rejectedBeforeNest(adminWeak, /ADMIN_PASSWORD/i),
+    `status=${adminWeak.status} err=${backendOutput(adminWeak).slice(0, 240)}`,
+  );
+
+  const dbPlaceholder = startProdBackend({
+    DATABASE_URL: 'mysql://blog_user:replace-with-strong-db-password@127.0.0.1:3306/blog_mvp?charset=utf8mb4',
+  });
+  rec(
+    '生产占位 DATABASE_URL 拒绝启动',
+    rejectedBeforeNest(dbPlaceholder, /DATABASE_URL/i),
+    `status=${dbPlaceholder.status} err=${backendOutput(dbPlaceholder).slice(0, 240)}`,
+  );
+
+  const jwtChangeMe = startProdBackend({ JWT_SECRET: 'change-me-in-production-xxxxxxxxxxxx' });
+  rec(
+    '生产 JWT_SECRET=change-me 拒绝启动',
+    rejectedBeforeNest(jwtChangeMe, /JWT_SECRET/i),
+    `status=${jwtChangeMe.status} err=${backendOutput(jwtChangeMe).slice(0, 240)}`,
+  );
+
+  const legalProd = startProdBackend({});
+  rec(
+    '合法生产配置通过启动门禁',
+    /Starting Nest application/i.test(backendOutput(legalProd)) &&
+      !/ADMIN_PASSWORD|DATABASE_URL must not|weak placeholder|COOKIE_SECURE must be true/i.test(backendOutput(legalProd)),
+    `status=${legalProd.status} nest=${/Starting Nest application/i.test(backendOutput(legalProd))} err=${backendOutput(legalProd).slice(0, 240)}`,
+  );
+
+  const devStart = await startDevBackendBriefly();
+  rec(
+    '开发环境占位配置不被生产门禁误伤',
+    devStart.started && !/must not contain|too weak|COOKIE_SECURE must be true/i.test(devStart.output),
+    `started=${devStart.started} status=${devStart.status} out=${devStart.output.replace(/\s+/g, ' ').slice(0, 240)}`,
+  );
+
   const home = await fetch(`${WEB}/`, { headers: { connection: 'close' } }).then((r) => r.text());
   rec(
     '首页含 OG/Twitter 与 canonical',
@@ -315,6 +414,41 @@ async function main() {
     '前台公开页去掉硬编码 slate 主色',
     !home.includes('text-slate-500') && !home.includes('border-slate-200'),
     `slateText=${home.includes('text-slate-500')} slateBorder=${home.includes('border-slate-200')}`,
+  );
+
+  mysql("DELETE FROM posts WHERE slug='accept-long-toc';");
+  mysql(
+    "INSERT INTO posts (title, slug, summary, content_md, status, is_pinned, view_count, author_id, version, published_at, created_at, updated_at) SELECT 'Accept Long TOC', 'accept-long-toc', '', '## One\\n\\ntext\\n\\n## Two\\n\\ntext', 'published', 0, 0, id, 1, NOW(3), NOW(3), NOW(3) FROM users WHERE username='admin' LIMIT 1;",
+  );
+  const tocPost = await fetch(`${WEB}/posts/accept-long-toc`).then((r) => r.text());
+  rec(
+    '桌面文章目录使用 sticky 与 self-start',
+    /lg:sticky/.test(tocPost) && /lg:self-start/.test(tocPost) && /lg:overflow-y-auto/.test(tocPost),
+    `sticky=${/lg:sticky/.test(tocPost)} selfStart=${/lg:self-start/.test(tocPost)} overflow=${/lg:overflow-y-auto/.test(tocPost)} statusHasTitle=${tocPost.includes('Accept Long TOC')}`,
+  );
+
+  const cssHrefs = [...home.matchAll(/href="(\/_next\/static\/css\/[^"]+\.css)"/g)].map((match) => match[1]);
+  let cssText = '';
+  for (const href of cssHrefs) {
+    cssText += await fetch(`${WEB}${href}`).then((r) => r.text());
+  }
+  rec(
+    '深色代码块使用深色高亮底面且浅色主题仍保留',
+    cssText.includes('#0d1117') && cssText.includes('#ffffff') && cssText.includes('.dark .hljs'),
+    `cssFiles=${cssHrefs.length} darkBg=${cssText.includes('#0d1117')} lightBg=${cssText.includes('#ffffff')} darkTheme=${cssText.includes('.dark .hljs')}`,
+  );
+
+  const adminSources = [
+    'frontend/src/app/admin/(protected)/posts/page.tsx',
+    'frontend/src/app/admin/(protected)/tags/page.tsx',
+    'frontend/src/app/admin/(protected)/categories/page.tsx',
+  ].map((rel) => readFileSync(join(ROOT, rel), 'utf8'));
+  rec(
+    '后台文章标签分类删除按钮浅色文字改为 text-red-700',
+    adminSources.every((text) => text.includes('text-red-700') && !text.includes('text-red-600')),
+    adminSources
+      .map((text, index) => `${index}:red700=${text.includes('text-red-700')} red600=${text.includes('text-red-600')}`)
+      .join(' '),
   );
 
   mysql('DELETE FROM post_tags; DELETE FROM posts;');

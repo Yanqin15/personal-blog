@@ -72,7 +72,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           {post.nextPost ? <Link href={`/posts/${post.nextPost.slug}`}>下一篇：{post.nextPost.title}</Link> : null}
         </div>
       </div>
-      <aside className="hidden text-sm lg:block">
+      <aside className="hidden text-sm lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
         <TableOfContents items={toc} />
       </aside>
     </article>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ThemeProvider } from '@/components/public/ThemeProvider';
 import './globals.css';
-import 'highlight.js/styles/github-dark.css';
+import './hljs-themes.css';
 
 export const metadata: Metadata = {
   title: '个人技术博客',

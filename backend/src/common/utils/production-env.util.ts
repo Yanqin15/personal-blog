@@ -1,5 +1,11 @@
-const WEAK_SECRET_MARKERS = ['replace-with', 'change_me', 'changeme', 'example', '123456', 'secret_key'];
-const WEAK_ADMIN_PASSWORDS = new Set(['ChangeMe_2026!', 'admin123', '12345678']);
+const WEAK_SECRET_MARKERS = ['replace-with', 'change-me', 'change_me', 'changeme', 'example', '123456', 'secret_key'];
+const WEAK_ADMIN_PASSWORDS = new Set([
+  'ChangeMe_2026!',
+  'admin123',
+  '12345678',
+  'password123456',
+  'replace-with-strong-admin-password',
+]);
 
 function fail(message: string): never {
   console.error(message);
@@ -42,14 +48,18 @@ export function assertProductionEnv() {
   }
 
   const databaseUrl = process.env.DATABASE_URL || '';
-  if (databaseUrl.includes('blog_pass_change_me') || databaseUrl.includes('root_pass_change_me')) {
-    fail('DATABASE_URL must not contain default placeholder passwords in production');
+  if (
+    hasWeakMarker(databaseUrl) ||
+    databaseUrl.includes('blog_pass_change_me') ||
+    databaseUrl.includes('root_pass_change_me')
+  ) {
+    fail('DATABASE_URL must not contain default or placeholder passwords in production');
   }
 
   const adminPassword = process.env.ADMIN_PASSWORD;
   if (adminPassword !== undefined && adminPassword !== '') {
-    if (adminPassword.length < 12 || WEAK_ADMIN_PASSWORDS.has(adminPassword)) {
-      fail('ADMIN_PASSWORD is too weak for production');
+    if (adminPassword.length < 12 || WEAK_ADMIN_PASSWORDS.has(adminPassword) || hasWeakMarker(adminPassword)) {
+      fail('ADMIN_PASSWORD is too weak or contains a placeholder marker in production');
     }
   }
 

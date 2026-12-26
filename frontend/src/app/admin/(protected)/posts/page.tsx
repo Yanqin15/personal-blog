@@ -379,7 +379,7 @@ function AdminPostsPageInner() {
                             variant="ghost"
                             size="sm"
                             disabled={busyId !== null}
-                            className="px-2 text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                            className="px-2 text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
                             onClick={() => setPendingDelete(p)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -466,7 +466,7 @@ function AdminPostsPageInner() {
                         variant="outline"
                         size="sm"
                         disabled={busyId !== null}
-                        className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
+                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
                         onClick={() => setPendingDelete(p)}
                       >
                         删除

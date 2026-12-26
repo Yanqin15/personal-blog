@@ -72,6 +72,7 @@
 
 - 基线：`5fc7540` `chore: initialize personal-blog git baseline on main`
 - 本期交付：`25cd4bc70d785e19731cec1efabca0262f970c69` `feat: deliver personal blog v1.2 export, paper-ink frontend, deploy pack, and backup drill`
+- 导出契约修正：按定稿改为 `README-EXPORT.md`、`site-settings.json`、`taxonomies.json` 与 `posts/<status>/<filename>.md`，并同步自测与本报告。
 - 提交前已核验暂存区不含密钥、上传图、日志、备份和 `node_modules`。
 
 ## 3. Step 1 基线核验
@@ -91,8 +92,10 @@ Docker MySQL 实库复跑：
 - 依赖：`archiver@^7.0.1`、`yaml@^2.9.1`、`@types/archiver@^8.0.0`。
 - `GET /api/v1/admin/export`，`AdminAuthGuard`，未登录 401。
 - 导出 draft/published/archived 文章、分类、标签、站点设置。不读取 users、password_hash、revoked_tokens、login_rate_limits、post_view_dedups 和环境变量密钥。
-- 文件名清洗，大小写不敏感防重名，冲突追加文章 id。
-- 0 篇文章时仍输出合法 zip：实测 `login=201 export=200 bytes=739 magic=PK`，包含 `categories.yaml`、`tags.yaml`、`settings.yaml`、`manifest.yaml`。
+- 压缩包包含 `README-EXPORT.md`、`site-settings.json`、`taxonomies.json`，以及 `posts/<status>/<filename>.md`。文章 Frontmatter 仍用 yaml 生成。
+- `site-settings.json` 只含 `siteTitle`、`siteSubtitle`、`siteUrl`、`defaultSeoDescription`、`aboutContentMd`、`footerText`、`socialLinks`。`taxonomies.json` 为 `{ categories, tags }`。`README-EXPORT.md` 记录导出时间、站点名、文章总数及草稿/已发布/已归档篇数。
+- 文件名基名优先用 `post.slug`，剥离路径穿越和非法字符；大小写不敏感防重名，冲突追加文章 id。
+- 0 篇文章时仍输出合法 zip：实测含 `README-EXPORT.md`、`site-settings.json`、`taxonomies.json`，不含旧的 `categories.yaml`、`tags.yaml`、`settings.yaml`、`manifest.yaml`。
 - 后台设置页已增加“全站内容导出 / 下载导出包”。浏览器点击后下载 `blog-export-2026-12-26.zip`。
 
 ### V12-04 前台纸墨风、TOC、OG/Twitter
@@ -140,14 +143,14 @@ Docker MySQL 实库复跑：
 
 ## 5. 三套自测结果
 
-收口复跑（真实执行）：
+导出契约修正后收口复跑（真实执行）：
 - `node scripts/selftest-6.3.mjs`：**33/33**，失败项：无
 - `node scripts/selftest-v1.1.mjs`：**41/41**，失败项：无
-- `node scripts/selftest-v1.2.mjs`：**14/14**，失败项：无
+- `node scripts/selftest-v1.2.mjs`：**19/19**，失败项：无
 
-v1.2 覆盖：未登录导出 401、登录导出 zip、分类标签设置齐全、零敏感词、生产弱 JWT 拒绝启动、`COOKIE_SECURE=false` 拒绝启动、首页 OG/Twitter/canonical、robots 与 sitemap 对齐、TOC `user-content-` 锚点、无空 `og:image` 且 twitter 可降级为 summary、公开页不残留 `127.0.0.1:4000` / `backend:4000`、公开页无硬编码 slate 主色。
+v1.2 覆盖：未登录导出 401、登录导出 zip、`README-EXPORT.md` / `site-settings.json` / `taxonomies.json`、不含旧 yaml/manifest 文件名、`site-settings.json` 定稿字段、`taxonomies.json` 结构、README 计数、`posts/<status>/<slug>.md` 与 yaml Frontmatter、零敏感词、生产弱 JWT 拒绝启动、`COOKIE_SECURE=false` 拒绝启动、首页 OG/Twitter/canonical、robots 与 sitemap 对齐、TOC `user-content-` 锚点、无空 `og:image` 且 twitter 可降级为 summary、公开页不残留 `127.0.0.1:4000` / `backend:4000`、公开页无硬编码 slate 主色、0 篇文章仍输出合法 zip。
 
-自测前已快照开发库到本地 `backups/dev-snapshot-before-v12-final.sql`（不入库）。
+自测前已快照开发库到本地 `backups/dev-snapshot-before-v12-export-fix.sql`（不入库）。
 
 ## 6. 自测后库内状态
 
@@ -187,4 +190,4 @@ v1.2 覆盖：未登录导出 401、登录导出 zip、分类标签设置齐全�
 ## 最终提交
 
 - `25cd4bc70d785e19731cec1efabca0262f970c69` `feat: deliver personal blog v1.2 export, paper-ink frontend, deploy pack, and backup drill`
-- 报告中的 hash 回填会再形成一次文档提交，最终以 `git log -1` 为准。
+- 导出契约修正后另做一次本地提交，最终 hash 以 `git log -1` 为准。

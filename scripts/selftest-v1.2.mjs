@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +63,46 @@ function unzipExtract(zipPath, dest) {
   if (result.status !== 0) throw new Error(result.stderr || result.stdout);
 }
 
+function walkFiles(dir) {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...walkFiles(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+function zipNames(listing) {
+  return listing
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^\d+\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+\S+/.test(line))
+    .map((line) => line.split(/\s+/).pop())
+    .filter((name) => name && !name.endsWith('/'));
+}
+
+const SITE_SETTING_FIELDS = [
+  'siteTitle',
+  'siteSubtitle',
+  'siteUrl',
+  'defaultSeoDescription',
+  'aboutContentMd',
+  'footerText',
+  'socialLinks',
+];
+const OLD_EXPORT_FILES = ['categories.yaml', 'tags.yaml', 'settings.yaml', 'manifest.yaml'];
+
+function mysql(sql) {
+  const out = spawnSync(
+    'docker',
+    ['exec', 'blog_mvp_mysql', 'mysql', '-N', '-ublog_user', '-pblog_pass_change_me', 'blog_mvp', '-e', sql],
+    { encoding: 'utf8' },
+  );
+  return `${out.stdout || ''}`.trim();
+}
+
 function startProdBackend(extraEnv) {
   return spawnSync(process.execPath, ['dist/main.js'], {
     cwd: BACKEND,
@@ -106,20 +146,89 @@ async function main() {
   );
 
   const listing = unzipList(zipPath);
+  const names = zipNames(listing);
   rec(
-    '导出包含分类标签与设置',
-    listing.includes('categories.yaml') && listing.includes('tags.yaml') && listing.includes('settings.yaml'),
+    '导出包含 README-EXPORT.md、site-settings.json、taxonomies.json',
+    names.includes('README-EXPORT.md') && names.includes('site-settings.json') && names.includes('taxonomies.json'),
     listing.replace(/\s+/g, ' ').slice(0, 400),
+  );
+  rec(
+    '导出包不含旧 yaml/manifest 文件名',
+    OLD_EXPORT_FILES.every((name) => !names.includes(name) && !listing.includes(name)),
+    `old=${OLD_EXPORT_FILES.filter((name) => listing.includes(name)).join(',') || 'none'}`,
   );
 
   const extractDir = join(tmpdir(), `blog-export-v12-${Date.now()}`);
   unzipExtract(zipPath, extractDir);
-  const extractedText = ['categories.yaml', 'tags.yaml', 'settings.yaml', 'manifest.yaml']
-    .filter((name) => existsSync(join(extractDir, name)))
-    .map((name) => readFileSync(join(extractDir, name), 'utf8'))
-    .join('\n');
-  const postsDir = join(extractDir, 'posts');
-  rec('导出包含 posts 目录或零文章仍合法', existsSync(postsDir) || listing.includes('settings.yaml'), `postsDir=${existsSync(postsDir)}`);
+  const extractedFiles = walkFiles(extractDir);
+  const extractedText = extractedFiles.map((file) => readFileSync(file, 'utf8')).join('\n');
+
+  let settingsJson = null;
+  let taxonomiesJson = null;
+  let readme = '';
+  try {
+    settingsJson = JSON.parse(readFileSync(join(extractDir, 'site-settings.json'), 'utf8'));
+  } catch (err) {
+    settingsJson = { parseError: String(err) };
+  }
+  try {
+    taxonomiesJson = JSON.parse(readFileSync(join(extractDir, 'taxonomies.json'), 'utf8'));
+  } catch (err) {
+    taxonomiesJson = { parseError: String(err) };
+  }
+  if (existsSync(join(extractDir, 'README-EXPORT.md'))) {
+    readme = readFileSync(join(extractDir, 'README-EXPORT.md'), 'utf8');
+  }
+  const settingKeys = settingsJson && !settingsJson.parseError ? Object.keys(settingsJson) : [];
+  rec(
+    'site-settings.json 只含定稿字段',
+    settingKeys.length === SITE_SETTING_FIELDS.length && SITE_SETTING_FIELDS.every((key) => settingKeys.includes(key)),
+    `keys=${settingKeys.join(',') || 'none'}`,
+  );
+  rec(
+    'taxonomies.json 为 { categories, tags }',
+    taxonomiesJson &&
+      !taxonomiesJson.parseError &&
+      Array.isArray(taxonomiesJson.categories) &&
+      Array.isArray(taxonomiesJson.tags) &&
+      Object.keys(taxonomiesJson).sort().join(',') === 'categories,tags',
+    `keys=${taxonomiesJson && !taxonomiesJson.parseError ? Object.keys(taxonomiesJson).join(',') : 'parse-failed'}`,
+  );
+  rec(
+    'README-EXPORT.md 记录导出时间、站点名、文章总数及各状态篇数',
+    /导出时间:\s*\S+/.test(readme) &&
+      /站点名:\s*.+/.test(readme) &&
+      /文章总数:\s*\d+/.test(readme) &&
+      /草稿:\s*\d+/.test(readme) &&
+      /已发布:\s*\d+/.test(readme) &&
+      /已归档:\s*\d+/.test(readme),
+    readme.replace(/\s+/g, ' ').slice(0, 240),
+  );
+
+  const postFiles = names.filter((name) => /^posts\/(draft|published|archived)\/.+\.md$/.test(name));
+  const postCount = Number(mysql('SELECT COUNT(*) FROM posts;') || '0');
+  const slugRows = mysql("SELECT slug, status FROM posts ORDER BY id ASC;")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [slug, status] = line.split('\t');
+      return { slug, status };
+    });
+  const frontmatterOk =
+    postFiles.length === 0 ||
+    postFiles.every((name) => {
+      const text = readFileSync(join(extractDir, ...name.split('/')), 'utf8');
+      return text.startsWith('---\n') && text.includes('\n---\n');
+    });
+  const slugNamed =
+    slugRows.length === 0 ||
+    slugRows.every((row) => names.includes(`posts/${row.status}/${row.slug}.md`));
+  rec(
+    '文章导出为 posts/<status>/<filename>.md 且含 yaml Frontmatter',
+    postCount === 0 ? postFiles.length === 0 : postFiles.length === postCount && frontmatterOk && slugNamed,
+    `posts=${postCount} files=${postFiles.join(',') || 'none'} frontmatter=${frontmatterOk} slugNamed=${slugNamed}`,
+  );
 
   const sensitive = ['password_hash', 'passwordHash', 'revoked_tokens', 'login_rate_limits', 'post_view_dedups', 'JWT_SECRET', 'REVALIDATE_SECRET'];
   const leaked = sensitive.filter((word) => extractedText.includes(word) || listing.includes(word));
@@ -184,8 +293,36 @@ async function main() {
     `slateText=${home.includes('text-slate-500')} slateBorder=${home.includes('border-slate-200')}`,
   );
 
+  mysql('DELETE FROM post_tags; DELETE FROM posts;');
+  const emptyExport = await req('/admin/export', { jar });
+  const emptyZipPath = join(tmpdir(), `blog-export-v12-empty-${Date.now()}.zip`);
+  writeFileSync(emptyZipPath, emptyExport.buf);
+  const emptyListing = unzipList(emptyZipPath);
+  const emptyNames = zipNames(emptyListing);
+  const emptyExtract = join(tmpdir(), `blog-export-v12-empty-${Date.now()}`);
+  unzipExtract(emptyZipPath, emptyExtract);
+  const emptyReadme = existsSync(join(emptyExtract, 'README-EXPORT.md'))
+    ? readFileSync(join(emptyExtract, 'README-EXPORT.md'), 'utf8')
+    : '';
+  rec(
+    '0 篇文章仍输出含 README-EXPORT.md、site-settings.json、taxonomies.json 的合法 zip',
+    emptyExport.status === 200 &&
+      emptyExport.buf.length > 20 &&
+      emptyExport.buf[0] === 0x50 &&
+      emptyExport.buf[1] === 0x4b &&
+      emptyNames.includes('README-EXPORT.md') &&
+      emptyNames.includes('site-settings.json') &&
+      emptyNames.includes('taxonomies.json') &&
+      emptyNames.every((name) => !name.startsWith('posts/')) &&
+      OLD_EXPORT_FILES.every((name) => !emptyListing.includes(name)) &&
+      /文章总数:\s*0/.test(emptyReadme),
+    `status=${emptyExport.status} bytes=${emptyExport.buf.length} names=${emptyNames.join(',')}`,
+  );
+
   rmSync(extractDir, { recursive: true, force: true });
   rmSync(zipPath, { force: true });
+  rmSync(emptyExtract, { recursive: true, force: true });
+  rmSync(emptyZipPath, { force: true });
 
   const failed = results.filter((r) => !r.pass);
   console.log(`\nSUMMARY ${results.length - failed.length}/${results.length} passed`);

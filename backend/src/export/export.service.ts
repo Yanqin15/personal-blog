@@ -10,12 +10,18 @@ const archiver = require('archiver') as (format: 'zip', options?: { zlib?: { lev
 type NamedFile = { base: string; id: number };
 
 function sanitizeFilename(input: string): string {
-  const cleaned = (input || '')
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
-    .replace(/\s+/g, ' ')
-    .replace(/^\.+/, '')
-    .trim();
+  let cleaned = input || '';
+  cleaned = cleaned.replace(/\.\./g, '');
+  cleaned = cleaned.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '');
+  cleaned = cleaned.replace(/^\.+/, '').replace(/\.+$/, '');
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
   return cleaned || 'untitled';
+}
+
+function filenameBase(slug: string, title: string): string {
+  const fromSlug = sanitizeFilename(slug);
+  if (slug && fromSlug !== 'untitled') return fromSlug;
+  return sanitizeFilename(title);
 }
 
 function uniqueFilenames(items: NamedFile[]): Map<number, string> {
@@ -40,6 +46,10 @@ function uniqueFilenames(items: NamedFile[]): Map<number, string> {
 
 function withFrontmatter(data: Record<string, unknown>, body: string): string {
   return `---\n${stringify(data).trimEnd()}\n---\n\n${body || ''}`;
+}
+
+function jsonFile(data: unknown): string {
+  return `${JSON.stringify(data, null, 2)}\n`;
 }
 
 @Injectable()
@@ -77,13 +87,11 @@ export class ExportService {
           slug: true,
           description: true,
           sortOrder: true,
-          createdAt: true,
-          updatedAt: true,
         },
       }),
       this.prisma.tag.findMany({
         orderBy: { id: 'asc' },
-        select: { name: true, slug: true, createdAt: true, updatedAt: true },
+        select: { name: true, slug: true },
       }),
       this.prisma.siteSetting.findUnique({
         where: { id: 1 },
@@ -95,13 +103,47 @@ export class ExportService {
           aboutContentMd: true,
           footerText: true,
           socialLinks: true,
-          updatedAt: true,
         },
       }),
     ]);
 
     const archive = archiver('zip', { zlib: { level: 9 } });
-    const names = uniqueFilenames(posts.map((post) => ({ base: post.slug || post.title, id: post.id })));
+    const names = uniqueFilenames(
+      posts.map((post) => ({ base: filenameBase(post.slug, post.title), id: post.id })),
+    );
+    const counts = { draft: 0, published: 0, archived: 0 };
+    for (const post of posts) {
+      counts[post.status] += 1;
+    }
+
+    const siteTitle = settings?.siteTitle || '';
+    const exportedAt = new Date().toISOString();
+    const readme = [
+      '# 站点导出',
+      '',
+      `- 导出时间: ${exportedAt}`,
+      `- 站点名: ${siteTitle}`,
+      `- 文章总数: ${posts.length}`,
+      `- 草稿: ${counts.draft}`,
+      `- 已发布: ${counts.published}`,
+      `- 已归档: ${counts.archived}`,
+      '',
+    ].join('\n');
+
+    archive.append(readme, { name: 'README-EXPORT.md' });
+    archive.append(
+      jsonFile({
+        siteTitle: settings?.siteTitle ?? '',
+        siteSubtitle: settings?.siteSubtitle ?? null,
+        siteUrl: settings?.siteUrl ?? '',
+        defaultSeoDescription: settings?.defaultSeoDescription ?? null,
+        aboutContentMd: settings?.aboutContentMd ?? null,
+        footerText: settings?.footerText ?? null,
+        socialLinks: settings?.socialLinks ?? [],
+      }),
+      { name: 'site-settings.json' },
+    );
+    archive.append(jsonFile({ categories, tags }), { name: 'taxonomies.json' });
 
     for (const post of posts) {
       const filename = `${names.get(post.id)}.md`;
@@ -127,32 +169,6 @@ export class ExportService {
       );
       archive.append(markdown, { name: `posts/${post.status}/${filename}` });
     }
-
-    archive.append(stringify(categories), { name: 'categories.yaml' });
-    archive.append(stringify(tags), { name: 'tags.yaml' });
-    archive.append(
-      stringify(
-        settings || {
-          siteTitle: '',
-          siteSubtitle: null,
-          siteUrl: '',
-          defaultSeoDescription: null,
-          aboutContentMd: null,
-          footerText: null,
-          socialLinks: [],
-        },
-      ),
-      { name: 'settings.yaml' },
-    );
-    archive.append(
-      stringify({
-        exportedAt: new Date().toISOString(),
-        postCount: posts.length,
-        categoryCount: categories.length,
-        tagCount: tags.length,
-      }),
-      { name: 'manifest.yaml' },
-    );
 
     return archive;
   }

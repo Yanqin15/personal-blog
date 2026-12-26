@@ -91,7 +91,16 @@ const SITE_SETTING_FIELDS = [
   'aboutContentMd',
   'footerText',
   'socialLinks',
+  'updatedAt',
 ];
+
+function sanitizeExportFilename(input) {
+  const cleaned = String(input || '')
+    .replace(/[^a-zA-Z0-9._-\u4e00-\u9fa5]/g, '-')
+    .replace(/^[.-]+/, '')
+    .replace(/[.-]+$/, '');
+  return cleaned || 'untitled';
+}
 const OLD_EXPORT_FILES = ['categories.yaml', 'tags.yaml', 'settings.yaml', 'manifest.yaml'];
 
 function mysql(sql) {
@@ -135,6 +144,11 @@ async function main() {
     body: { username: 'admin', password: 'ChangeMe_2026!' },
   });
   rec('管理员登录以便导出', login.status === 201 || login.status === 200, `status=${login.status}`);
+
+  mysql("DELETE FROM posts WHERE slug='Hello World!';");
+  mysql(
+    "INSERT INTO posts (title, slug, summary, content_md, status, is_pinned, view_count, author_id, version, created_at, updated_at) SELECT 'Filename Sanitize', 'Hello World!', '', 'filename sanitize body', 'draft', 0, 0, id, 1, NOW(3), NOW(3) FROM users WHERE username='admin' LIMIT 1;",
+  );
 
   const exported = await req('/admin/export', { jar });
   const zipPath = join(tmpdir(), `blog-export-v12-${Date.now()}.zip`);
@@ -182,8 +196,11 @@ async function main() {
   const settingKeys = settingsJson && !settingsJson.parseError ? Object.keys(settingsJson) : [];
   rec(
     'site-settings.json 只含定稿字段',
-    settingKeys.length === SITE_SETTING_FIELDS.length && SITE_SETTING_FIELDS.every((key) => settingKeys.includes(key)),
-    `keys=${settingKeys.join(',') || 'none'}`,
+    settingKeys.length === SITE_SETTING_FIELDS.length &&
+      SITE_SETTING_FIELDS.every((key) => settingKeys.includes(key)) &&
+      typeof settingsJson.updatedAt === 'string' &&
+      settingsJson.updatedAt.length > 0,
+    `keys=${settingKeys.join(',') || 'none'} updatedAt=${settingsJson?.updatedAt || 'missing'}`,
   );
   rec(
     'taxonomies.json 为 { categories, tags }',
@@ -223,11 +240,18 @@ async function main() {
     });
   const slugNamed =
     slugRows.length === 0 ||
-    slugRows.every((row) => names.includes(`posts/${row.status}/${row.slug}.md`));
+    slugRows.every((row) => names.includes(`posts/${row.status}/${sanitizeExportFilename(row.slug)}.md`));
   rec(
     '文章导出为 posts/<status>/<filename>.md 且含 yaml Frontmatter',
     postCount === 0 ? postFiles.length === 0 : postFiles.length === postCount && frontmatterOk && slugNamed,
     `posts=${postCount} files=${postFiles.join(',') || 'none'} frontmatter=${frontmatterOk} slugNamed=${slugNamed}`,
+  );
+  rec(
+    '带空格或非法字符的文件名按定稿规则清洗',
+    names.includes('posts/draft/Hello-World.md') &&
+      !names.some((name) => name.includes('Hello World')) &&
+      !names.some((name) => name.includes('Hello-World-')),
+    `files=${postFiles.join(',') || 'none'}`,
   );
 
   const sensitive = ['password_hash', 'passwordHash', 'revoked_tokens', 'login_rate_limits', 'post_view_dedups', 'JWT_SECRET', 'REVALIDATE_SECRET'];

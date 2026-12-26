@@ -10,11 +10,10 @@ const archiver = require('archiver') as (format: 'zip', options?: { zlib?: { lev
 type NamedFile = { base: string; id: number };
 
 function sanitizeFilename(input: string): string {
-  let cleaned = input || '';
-  cleaned = cleaned.replace(/\.\./g, '');
-  cleaned = cleaned.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '');
-  cleaned = cleaned.replace(/^\.+/, '').replace(/\.+$/, '');
-  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  const cleaned = (input || '')
+    .replace(/[^a-zA-Z0-9._-\u4e00-\u9fa5]/g, '-')
+    .replace(/^[.-]+/, '')
+    .replace(/[.-]+$/, '');
   return cleaned || 'untitled';
 }
 
@@ -103,6 +102,7 @@ export class ExportService {
           aboutContentMd: true,
           footerText: true,
           socialLinks: true,
+          updatedAt: true,
         },
       }),
     ]);
@@ -140,6 +140,7 @@ export class ExportService {
         aboutContentMd: settings?.aboutContentMd ?? null,
         footerText: settings?.footerText ?? null,
         socialLinks: settings?.socialLinks ?? [],
+        updatedAt: settings?.updatedAt?.toISOString() ?? null,
       }),
       { name: 'site-settings.json' },
     );

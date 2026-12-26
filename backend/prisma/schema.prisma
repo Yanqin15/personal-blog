@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum PostStatus {
+  draft
+  published
+  archived
+}
+
+model User {
+  id           Int       @id @default(autoincrement()) @db.UnsignedInt
+  username     String    @unique @db.VarChar(32)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  displayName  String    @map("display_name") @db.VarChar(32)
+  avatarUrl    String?   @map("avatar_url") @db.VarChar(500)
+  tokenVersion Int       @default(1) @map("token_version") @db.UnsignedInt
+  lastLoginAt  DateTime? @map("last_login_at") @db.DateTime(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+  posts        Post[]
+
+  @@map("users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement()) @db.UnsignedInt
+  name        String   @unique @db.VarChar(30)
+  slug        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(200)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  posts       Post[]
+
+  @@index([sortOrder, id], map: "idx_categories_sort")
+  @@map("categories")
+}
+
+model Tag {
+  id        Int       @id @default(autoincrement()) @db.UnsignedInt
+  name      String    @unique @db.VarChar(30)
+  slug      String    @unique @db.VarChar(50)
+  createdAt DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+  postTags  PostTag[]
+
+  @@map("tags")
+}
+
+model Post {
+  id             Int        @id @default(autoincrement()) @db.UnsignedInt
+  title          String     @db.VarChar(120)
+  slug           String     @unique @db.VarChar(120)
+  summary        String     @default("") @db.VarChar(300)
+  contentMd      String     @map("content_md") @db.MediumText
+  coverUrl       String?    @map("cover_url") @db.VarChar(500)
+  status         PostStatus @default(draft)
+  isPinned       Boolean    @default(false) @map("is_pinned")
+  viewCount      Int        @default(0) @map("view_count") @db.UnsignedInt
+  categoryId     Int?       @map("category_id") @db.UnsignedInt
+  authorId       Int        @map("author_id") @db.UnsignedInt
+  seoTitle       String?    @map("seo_title") @db.VarChar(120)
+  seoDescription String?    @map("seo_description") @db.VarChar(200)
+  version        Int        @default(1) @db.UnsignedInt
+  publishedAt    DateTime?  @map("published_at") @db.DateTime(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.DateTime(3)
+  category       Category?  @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  author         User       @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  postTags       PostTag[]
+
+  @@index([status, isPinned, publishedAt, id], map: "idx_posts_pub_list")
+  @@index([categoryId, status, isPinned, publishedAt], map: "idx_posts_cat_pub")
+  @@index([status, publishedAt, id], map: "idx_posts_timeline")
+  @@index([updatedAt], map: "idx_posts_updated")
+  @@map("posts")
+}
+
+model PostTag {
+  postId Int  @map("post_id") @db.UnsignedInt
+  tagId  Int  @map("tag_id") @db.UnsignedInt
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId, postId], map: "idx_post_tags_tag_post")
+  @@map("post_tags")
+}
+
+model SiteSetting {
+  id                    Int      @id @default(1) @db.UnsignedTinyInt
+  siteTitle             String   @default("个人技术博客") @map("site_title") @db.VarChar(50)
+  siteSubtitle          String?  @map("site_subtitle") @db.VarChar(100)
+  siteUrl               String   @default("http://localhost:3000") @map("site_url") @db.VarChar(255)
+  defaultSeoDescription String?  @map("default_seo_description") @db.VarChar(200)
+  aboutContentMd        String?  @map("about_content_md") @db.MediumText
+  footerText            String?  @map("footer_text") @db.VarChar(200)
+  socialLinks           Json     @map("social_links")
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("site_settings")
+}
+
+model RevokedToken {
+  jti       String   @id @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([expiresAt], map: "idx_revoked_tokens_expires")
+  @@map("revoked_tokens")
+}
+
+model LoginRateLimit {
+  rateKey         String    @id @map("rate_key") @db.VarChar(100)
+  failCount       Int       @default(1) @map("fail_count") @db.UnsignedInt
+  windowExpiresAt DateTime  @map("window_expires_at") @db.DateTime(3)
+  lockedUntil     DateTime? @map("locked_until") @db.DateTime(3)
+  expiresAt       DateTime  @map("expires_at") @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@index([expiresAt], map: "idx_login_rate_limits_expires")
+  @@map("login_rate_limits")
+}
+
+model PostViewDedup {
+  dedupKey  String   @id @map("dedup_key") @db.VarChar(96)
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([expiresAt], map: "idx_post_view_dedups_expires")
+  @@map("post_view_dedups")
+}

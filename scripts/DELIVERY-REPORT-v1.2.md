@@ -71,7 +71,8 @@
 ## 2. Git commit
 
 - 基线：`5fc7540` `chore: initialize personal-blog git baseline on main`
-- 本期交付提交见文末“最终提交”。提交前已核验暂存区不含密钥、上传图、日志、备份和 `node_modules`。
+- 本期交付：`25cd4bc70d785e19731cec1efabca0262f970c69` `feat: deliver personal blog v1.2 export, paper-ink frontend, deploy pack, and backup drill`
+- 提交前已核验暂存区不含密钥、上传图、日志、备份和 `node_modules`。
 
 ## 3. Step 1 基线核验
 
@@ -185,4 +186,5 @@ v1.2 覆盖：未登录导出 401、登录导出 zip、分类标签设置齐全�
 
 ## 最终提交
 
-交付代码提交后回填 hash 与说明。
+- `25cd4bc70d785e19731cec1efabca0262f970c69` `feat: deliver personal blog v1.2 export, paper-ink frontend, deploy pack, and backup drill`
+- 报告中的 hash 回填会再形成一次文档提交，最终以 `git log -1` 为准。

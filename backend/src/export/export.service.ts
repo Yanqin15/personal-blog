@@ -1,0 +1,159 @@
+import { Injectable } from '@nestjs/common';
+import { Archiver } from 'archiver';
+import { stringify } from 'yaml';
+import { PrismaService } from '../prisma/prisma.service';
+
+// archiver 使用 export=，CommonJS 下用 require 取得工厂函数
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const archiver = require('archiver') as (format: 'zip', options?: { zlib?: { level: number } }) => Archiver;
+
+type NamedFile = { base: string; id: number };
+
+function sanitizeFilename(input: string): string {
+  const cleaned = (input || '')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .trim();
+  return cleaned || 'untitled';
+}
+
+function uniqueFilenames(items: NamedFile[]): Map<number, string> {
+  const used = new Set<string>();
+  const result = new Map<number, string>();
+  for (const item of items) {
+    const base = sanitizeFilename(item.base);
+    let candidate = base;
+    if (used.has(candidate.toLowerCase())) {
+      candidate = `${base}-${item.id}`;
+    }
+    let suffix = 2;
+    while (used.has(candidate.toLowerCase())) {
+      candidate = `${base}-${item.id}-${suffix}`;
+      suffix += 1;
+    }
+    used.add(candidate.toLowerCase());
+    result.set(item.id, candidate);
+  }
+  return result;
+}
+
+function withFrontmatter(data: Record<string, unknown>, body: string): string {
+  return `---\n${stringify(data).trimEnd()}\n---\n\n${body || ''}`;
+}
+
+@Injectable()
+export class ExportService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createArchive(): Promise<Archiver> {
+    const [posts, categories, tags, settings] = await Promise.all([
+      this.prisma.post.findMany({
+        where: { status: { in: ['draft', 'published', 'archived'] } },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          summary: true,
+          contentMd: true,
+          coverUrl: true,
+          status: true,
+          isPinned: true,
+          viewCount: true,
+          seoTitle: true,
+          seoDescription: true,
+          publishedAt: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { name: true, slug: true } },
+          postTags: { select: { tag: { select: { name: true, slug: true } } } },
+        },
+      }),
+      this.prisma.category.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        select: {
+          name: true,
+          slug: true,
+          description: true,
+          sortOrder: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      this.prisma.tag.findMany({
+        orderBy: { id: 'asc' },
+        select: { name: true, slug: true, createdAt: true, updatedAt: true },
+      }),
+      this.prisma.siteSetting.findUnique({
+        where: { id: 1 },
+        select: {
+          siteTitle: true,
+          siteSubtitle: true,
+          siteUrl: true,
+          defaultSeoDescription: true,
+          aboutContentMd: true,
+          footerText: true,
+          socialLinks: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    const names = uniqueFilenames(posts.map((post) => ({ base: post.slug || post.title, id: post.id })));
+
+    for (const post of posts) {
+      const filename = `${names.get(post.id)}.md`;
+      const markdown = withFrontmatter(
+        {
+          id: post.id,
+          title: post.title,
+          slug: post.slug,
+          status: post.status,
+          summary: post.summary,
+          coverUrl: post.coverUrl,
+          isPinned: post.isPinned,
+          viewCount: post.viewCount,
+          seoTitle: post.seoTitle,
+          seoDescription: post.seoDescription,
+          publishedAt: post.publishedAt?.toISOString() ?? null,
+          createdAt: post.createdAt.toISOString(),
+          updatedAt: post.updatedAt.toISOString(),
+          category: post.category,
+          tags: post.postTags.map((row) => row.tag),
+        },
+        post.contentMd,
+      );
+      archive.append(markdown, { name: `posts/${post.status}/${filename}` });
+    }
+
+    archive.append(stringify(categories), { name: 'categories.yaml' });
+    archive.append(stringify(tags), { name: 'tags.yaml' });
+    archive.append(
+      stringify(
+        settings || {
+          siteTitle: '',
+          siteSubtitle: null,
+          siteUrl: '',
+          defaultSeoDescription: null,
+          aboutContentMd: null,
+          footerText: null,
+          socialLinks: [],
+        },
+      ),
+      { name: 'settings.yaml' },
+    );
+    archive.append(
+      stringify({
+        exportedAt: new Date().toISOString(),
+        postCount: posts.length,
+        categoryCount: categories.length,
+        tagCount: tags.length,
+      }),
+      { name: 'manifest.yaml' },
+    );
+
+    return archive;
+  }
+}

@@ -16,7 +16,7 @@
     --secondary: 40 16% 91%;
     --secondary-foreground: 215 28% 17%;
     --muted: 40 14% 92%;
-    --muted-foreground: 215 16% 42%;
+    --muted-foreground: 215 18% 32%;
     --accent: 40 16% 91%;
     --accent-foreground: 215 28% 17%;
     --destructive: 0 72% 51%;
@@ -40,7 +40,7 @@
     --secondary: 212 22% 20%;
     --secondary-foreground: 210 40% 96%;
     --muted: 212 22% 18%;
-    --muted-foreground: 215 18% 65%;
+    --muted-foreground: 215 16% 74%;
     --accent: 212 22% 21%;
     --accent-foreground: 210 40% 96%;
     --destructive: 0 68% 54%;
@@ -62,12 +62,12 @@ body {
 }
 
 .prose-blog {
-  @apply break-words text-[17px] leading-8 text-ink-800 dark:text-ink-100;
+  @apply max-w-[68ch] break-words text-[17px] leading-8 text-foreground;
 }
 
 .prose-blog h2,
 .prose-blog h3 {
-  @apply scroll-mt-24 font-semibold text-ink-900 dark:text-white;
+  @apply scroll-mt-24 font-semibold text-foreground;
 }
 
 .prose-blog h2 {
@@ -83,7 +83,7 @@ body {
 }
 
 .prose-blog a {
-  @apply text-sky-700 underline underline-offset-2 dark:text-sky-300;
+  @apply text-primary underline underline-offset-2;
 }
 
 .prose-blog ul {
@@ -95,19 +95,19 @@ body {
 }
 
 .prose-blog blockquote {
-  @apply my-4 border-l-4 border-ink-100 pl-4 italic text-slate-600 dark:border-slate-600 dark:text-slate-300;
+  @apply my-4 border-l-4 border-border pl-4 italic text-muted-foreground;
 }
 
 .prose-blog pre {
-  @apply my-4 overflow-x-auto rounded-lg bg-slate-900 p-4 text-sm text-slate-100;
+  @apply my-4 overflow-x-auto rounded-lg bg-primary p-4 text-sm text-primary-foreground;
 }
 
 .prose-blog code {
-  @apply rounded bg-slate-100 px-1 py-0.5 text-[0.9em] dark:bg-slate-800;
+  @apply rounded bg-muted px-1 py-0.5 text-[0.9em] text-foreground;
 }
 
 .prose-blog pre code {
-  @apply bg-transparent p-0 text-slate-100;
+  @apply bg-transparent p-0 text-primary-foreground;
 }
 
 .prose-blog table {
@@ -116,7 +116,7 @@ body {
 
 .prose-blog th,
 .prose-blog td {
-  @apply border border-slate-200 px-3 py-2 dark:border-slate-700;
+  @apply border border-border px-3 py-2;
 }
 
 .prose-blog img {
@@ -132,5 +132,5 @@ body {
 }
 
 .code-copy {
-  @apply absolute right-2 top-2 rounded bg-slate-700 px-2 py-1 text-xs text-white;
+  @apply absolute right-2 top-2 rounded bg-secondary px-2 py-1 text-xs text-secondary-foreground;
 }

@@ -18,7 +18,7 @@ export function SafeImage({
   if (!src || failed) {
     return (
       <div
-        className={`flex items-center justify-center bg-slate-100 text-sm text-slate-500 dark:bg-slate-800 ${className || ''}`}
+        className={`flex items-center justify-center bg-muted text-sm text-muted-foreground ${className || ''}`}
       >
         图片不可用
       </div>

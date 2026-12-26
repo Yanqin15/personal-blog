@@ -13,6 +13,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { SettingsModule } from './settings/settings.module';
 import { SitemapController } from './sitemap.controller';
 import { TagsModule } from './tags/tags.module';
+import { ExportModule } from './export/export.module';
 import { UploadsModule } from './uploads/uploads.module';
 
 const uploadRoot = resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads');
@@ -43,6 +44,7 @@ const uploadRoot = resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads')
     TagsModule,
     PostsModule,
     UploadsModule,
+    ExportModule,
   ],
   controllers: [HealthController, SitemapController],
   providers: [StateCleanupService],

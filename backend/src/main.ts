@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { assertProductionEnv } from './common/utils/production-env.util';
 
 function assertStartupEnv() {
   const databaseUrl = (process.env.DATABASE_URL || '').trim();
@@ -23,6 +24,7 @@ function assertStartupEnv() {
     console.error('JWT_SECRET must be at least 32 characters');
     process.exit(1);
   }
+  assertProductionEnv();
 }
 
 function parseTrustedProxies(): false | string[] {

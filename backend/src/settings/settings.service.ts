@@ -1,7 +1,8 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { triggerRevalidate, withRevalidate } from '../common/utils/revalidate.util';
+import { isProductionEnv, isUnsafeProductionSiteUrl } from '../common/utils/production-env.util';
 
 export type SocialLink = { name: string; url: string };
 
@@ -34,7 +35,17 @@ export class SettingsService implements OnModuleInit {
     const data: Prisma.SiteSettingUpdateInput = {};
     if (input.siteTitle !== undefined) data.siteTitle = input.siteTitle;
     if (input.siteSubtitle !== undefined) data.siteSubtitle = input.siteSubtitle;
-    if (input.siteUrl !== undefined) data.siteUrl = input.siteUrl;
+    if (input.siteUrl !== undefined) {
+      if (isProductionEnv() && isUnsafeProductionSiteUrl(input.siteUrl)) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          message: '生产环境站点 URL 必须是 https，且不能包含 localhost 或 127.0.0.1',
+          details: null,
+        });
+      }
+      data.siteUrl = input.siteUrl;
+    }
     if (input.defaultSeoDescription !== undefined) data.defaultSeoDescription = input.defaultSeoDescription;
     if (input.aboutContentMd !== undefined) data.aboutContentMd = input.aboutContentMd;
     if (input.footerText !== undefined) data.footerText = input.footerText;
@@ -75,16 +86,23 @@ export class SettingsService implements OnModuleInit {
   }
 
   private async ensure() {
+    const fallbackUrl = process.env.DEFAULT_SITE_URL || 'http://localhost:3000';
     const row = await this.prisma.siteSetting.upsert({
       where: { id: 1 },
       create: {
         id: 1,
         siteTitle: process.env.DEFAULT_SITE_TITLE || '个人技术博客',
-        siteUrl: process.env.DEFAULT_SITE_URL || 'http://localhost:3000',
+        siteUrl: fallbackUrl,
         socialLinks: [],
       },
       update: {},
     });
+    if (isProductionEnv() && isUnsafeProductionSiteUrl(row.siteUrl) && !isUnsafeProductionSiteUrl(fallbackUrl)) {
+      return this.prisma.siteSetting.update({
+        where: { id: 1 },
+        data: { siteUrl: fallbackUrl },
+      });
+    }
     return row;
   }
 

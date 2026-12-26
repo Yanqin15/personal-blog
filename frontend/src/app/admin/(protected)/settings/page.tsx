@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Link2, Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, Download, Link2, Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useDebouncedCallback } from 'use-debounce';
 import { apiClient } from '@/lib/api-client';
 import { notifySaveResult } from '@/lib/cache-toast';
@@ -59,6 +59,8 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [aboutTab, setAboutTab] = useState<'edit' | 'preview'>('edit');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const payload = useMemo(() => toPayload(form), [form]);
   const isDirty = Boolean(baseline) && !loadError && !draftsEqual(payload, baseline);
@@ -127,6 +129,36 @@ export default function AdminSettingsPage() {
       ...prev,
       socialLinks: prev.socialLinks.map((link) => (link._id === id ? { ...link, ...patch } : link)),
     }));
+  }
+
+  async function downloadExport() {
+    if (exporting) return;
+    setExporting(true);
+    setExportError('');
+    try {
+      const res = await fetch('/api/v1/admin/export', { credentials: 'include' });
+      if (res.status === 401) {
+        window.location.replace(`/admin/login?redirect=${encodeURIComponent('/admin/settings')}`);
+        return;
+      }
+      if (!res.ok) {
+        throw new Error('导出失败');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `blog-export-${stamp}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(formatApiError(err, '导出失败'));
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function onSubmit(e: FormEvent) {
@@ -376,6 +408,25 @@ export default function AdminSettingsPage() {
               </div>
             ))
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">全站内容导出</CardTitle>
+          <CardDescription>一键下载 ZIP，包含草稿/已发布/已归档文章、分类、标签与站点设置。不含账号、令牌或环境变量密钥。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {exportError ? (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>{exportError}</AlertDescription>
+            </Alert>
+          ) : null}
+          <Button type="button" variant="outline" onClick={() => void downloadExport()} disabled={exporting}>
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exporting ? '导出中…' : '下载导出包'}
+          </Button>
         </CardContent>
       </Card>
 

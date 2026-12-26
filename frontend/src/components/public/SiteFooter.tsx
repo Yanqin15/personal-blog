@@ -2,7 +2,7 @@ import type { SiteSettings } from '@/lib/types';
 
 export function SiteFooter({ settings }: { settings: SiteSettings }) {
   return (
-    <footer className="mt-16 border-t border-slate-200 py-8 text-sm text-slate-500 dark:border-slate-800">
+    <footer className="mt-16 border-t border-border py-8 text-sm text-muted-foreground">
       <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4">
         <div className="flex flex-wrap gap-3">
           {(settings.socialLinks || []).map((link) => (

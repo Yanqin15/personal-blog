@@ -28,7 +28,7 @@ export function MarkdownBody({ html }: { html: string }) {
       const fail = () => {
         const placeholder = document.createElement('div');
         placeholder.className =
-          'my-4 flex h-32 items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-500 dark:bg-slate-800';
+          'my-4 flex h-32 items-center justify-center rounded-lg bg-muted text-sm text-muted-foreground';
         placeholder.textContent = '图片不可用';
         img.replaceWith(placeholder);
       };

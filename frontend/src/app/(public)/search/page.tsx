@@ -2,17 +2,23 @@ import type { Metadata } from 'next';
 import { Pagination } from '@/components/public/Pagination';
 import { PostCard } from '@/components/public/PostCard';
 import { apiServer } from '@/lib/api-server';
-import { buildAlternates } from '@/lib/seo';
+import { buildPageMetadata } from '@/lib/seo';
 import type { Paginated, PostListItem, SiteSettings } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
   const site = settings.siteUrl.replace(/\/$/, '');
-  return {
+  return buildPageMetadata({
     title: `搜索 · ${settings.siteTitle}`,
     description: '搜索已发布文章',
-    alternates: buildAlternates(`${site}/search`, settings.siteTitle),
-  };
+    canonical: `${site}/search`,
+    siteTitle: settings.siteTitle,
+    siteUrl: site,
+  });
 }
 
 export default async function SearchPage({
@@ -30,18 +36,11 @@ export default async function SearchPage({
     <div>
       <h1 className="text-2xl font-semibold">搜索</h1>
       <form className="mt-4 flex gap-2" action="/search">
-        <input
-          name="q"
-          defaultValue={q}
-          className="w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-ink-800"
-          placeholder="输入关键词"
-        />
-        <button className="rounded bg-slate-900 px-4 py-2 text-white dark:bg-slate-100 dark:text-slate-900" type="submit">
-          搜索
-        </button>
+        <Input name="q" defaultValue={q} placeholder="输入关键词" />
+        <Button type="submit">搜索</Button>
       </form>
       <div className="mt-6 space-y-4">
-        {q && posts.items.length === 0 ? <p className="text-slate-500">没有匹配的文章</p> : null}
+        {q && posts.items.length === 0 ? <p className="text-muted-foreground">没有匹配的文章</p> : null}
         {posts.items.map((post) => (
           <PostCard key={post.id} post={post} />
         ))}

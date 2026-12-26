@@ -3,8 +3,10 @@ import { notFound } from 'next/navigation';
 import { Pagination } from '@/components/public/Pagination';
 import { PostCard } from '@/components/public/PostCard';
 import { apiServer, apiServerOrNull } from '@/lib/api-server';
-import { buildAlternates } from '@/lib/seo';
+import { buildPageMetadata } from '@/lib/seo';
 import type { Paginated, PostListItem, SiteSettings, Taxonomy } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -19,11 +21,13 @@ export async function generateMetadata({
   const settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
   if (!cat) return { title: '请求的资源不存在' };
   const site = settings.siteUrl.replace(/\/$/, '');
-  return {
+  return buildPageMetadata({
     title: `${cat.name} · ${settings.siteTitle}`,
     description: cat.description || `${cat.name} 分类文章`,
-    alternates: buildAlternates(`${site}/categories/${cat.slug}`, settings.siteTitle),
-  };
+    canonical: `${site}/categories/${cat.slug}`,
+    siteTitle: settings.siteTitle,
+    siteUrl: site,
+  });
 }
 
 export default async function CategoryPage({
@@ -47,8 +51,9 @@ export default async function CategoryPage({
   return (
     <div>
       <h1 className="text-2xl font-semibold">{cat.name}</h1>
-      {cat.description ? <p className="mt-2 text-slate-500">{cat.description}</p> : null}
+      {cat.description ? <p className="mt-2 text-muted-foreground">{cat.description}</p> : null}
       <div className="mt-6 space-y-4">
+        {posts.items.length === 0 ? <p className="text-muted-foreground">该分类暂无已发布文章</p> : null}
         {posts.items.map((post) => (
           <PostCard key={post.id} post={post} />
         ))}

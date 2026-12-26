@@ -3,8 +3,10 @@ import { notFound } from 'next/navigation';
 import { Pagination } from '@/components/public/Pagination';
 import { PostCard } from '@/components/public/PostCard';
 import { apiServer, apiServerOrNull } from '@/lib/api-server';
-import { buildAlternates } from '@/lib/seo';
+import { buildPageMetadata } from '@/lib/seo';
 import type { Paginated, PostListItem, SiteSettings, Taxonomy } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -19,11 +21,13 @@ export async function generateMetadata({
   const settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
   if (!tag) return { title: '请求的资源不存在' };
   const site = settings.siteUrl.replace(/\/$/, '');
-  return {
+  return buildPageMetadata({
     title: `${tag.name} · ${settings.siteTitle}`,
     description: `${tag.name} 标签文章`,
-    alternates: buildAlternates(`${site}/tags/${tag.slug}`, settings.siteTitle),
-  };
+    canonical: `${site}/tags/${tag.slug}`,
+    siteTitle: settings.siteTitle,
+    siteUrl: site,
+  });
 }
 
 export default async function TagPage({
@@ -48,6 +52,7 @@ export default async function TagPage({
     <div>
       <h1 className="text-2xl font-semibold">#{tag.name}</h1>
       <div className="mt-6 space-y-4">
+        {posts.items.length === 0 ? <p className="text-muted-foreground">该标签暂无已发布文章</p> : null}
         {posts.items.map((post) => (
           <PostCard key={post.id} post={post} />
         ))}

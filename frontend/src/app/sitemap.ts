@@ -1,15 +1,20 @@
 import type { MetadataRoute } from 'next';
 import { apiServer } from '@/lib/api-server';
+import { fallbackSiteUrl } from '@/lib/site-url';
 import type { SiteSettings } from '@/lib/types';
 
+export const dynamic = 'force-dynamic';
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
-  const data = await apiServer<{
-    posts: { slug: string; updatedAt: string }[];
-    categories: { slug: string; updatedAt: string }[];
-    tags: { slug: string; updatedAt: string }[];
-  }>('/sitemap-data', { tags: ['posts', 'taxonomies', 'sitemap'], revalidate: 60 });
-  const base = (settings.siteUrl || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+  let settings: SiteSettings | null = null;
+  let data = { posts: [] as { slug: string; updatedAt: string }[], categories: [] as { slug: string; updatedAt: string }[], tags: [] as { slug: string; updatedAt: string }[] };
+  try {
+    settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
+    data = await apiServer('/sitemap-data', { tags: ['posts', 'taxonomies', 'sitemap'], revalidate: 60 });
+  } catch {
+    settings = null;
+  }
+  const base = (settings?.siteUrl || fallbackSiteUrl()).replace(/\/$/, '');
   return [
     { url: `${base}/`, lastModified: new Date() },
     { url: `${base}/about`, lastModified: new Date() },

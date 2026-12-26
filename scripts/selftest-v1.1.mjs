@@ -39,26 +39,39 @@ function absorbCookies(jar, res) {
 }
 
 async function req(path, { method = 'GET', body, jar, headers, rawBody } = {}) {
-  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
-    method,
-    headers: {
-      ...(body && !rawBody ? { 'content-type': 'application/json' } : {}),
-      ...(jar && Object.keys(jar).length ? { cookie: cookieHeader(jar) } : {}),
-      ...(headers || {}),
-    },
-    body: rawBody ? rawBody : body ? JSON.stringify(body) : undefined,
-    redirect: 'manual',
-  });
-  if (jar) absorbCookies(jar, res);
-  const buf = Buffer.from(await res.arrayBuffer());
-  const text = buf.toString('utf8');
-  let json = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = null;
+  const url = path.startsWith('http') ? path : `${API}${path}`;
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          connection: 'close',
+          ...(body && !rawBody ? { 'content-type': 'application/json' } : {}),
+          ...(jar && Object.keys(jar).length ? { cookie: cookieHeader(jar) } : {}),
+          ...(headers || {}),
+        },
+        body: rawBody ? rawBody : body ? JSON.stringify(body) : undefined,
+        redirect: 'manual',
+      });
+      if (jar) absorbCookies(jar, res);
+      const buf = Buffer.from(await res.arrayBuffer());
+      const text = buf.toString('utf8');
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+      return { res, text, json, status: res.status, buf, headers: res.headers };
+    } catch (err) {
+      lastError = err;
+      const code = err?.cause?.code || err?.code || err?.message;
+      console.error(`req retry ${attempt}/4 ${url} ${code}`);
+      await sleep(300 * attempt);
+    }
   }
-  return { res, text, json, status: res.status, buf, headers: res.headers };
+  throw lastError;
 }
 
 async function fetchTextRetry(url, attempts = 5) {

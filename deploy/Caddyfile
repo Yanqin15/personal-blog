@@ -1,0 +1,33 @@
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 6MB
+	}
+
+	handle_path /uploads/* {
+		root * /srv/uploads
+		header {
+			X-Content-Type-Options nosniff
+			Content-Security-Policy "default-src 'none'"
+			Cache-Control "public, max-age=2592000, immutable"
+		}
+		file_server
+	}
+
+	handle /api/v1/* {
+		reverse_proxy backend:4000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+			header_up Host {host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+			header_up Host {host}
+		}
+	}
+}

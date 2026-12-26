@@ -2,18 +2,22 @@ import type { Metadata } from 'next';
 import { Pagination } from '@/components/public/Pagination';
 import { PostCard } from '@/components/public/PostCard';
 import { apiServer } from '@/lib/api-server';
-import { buildAlternates } from '@/lib/seo';
+import { buildPageMetadata } from '@/lib/seo';
 import type { Paginated, PostListItem, SiteSettings, Taxonomy } from '@/lib/types';
 import Link from 'next/link';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await apiServer<SiteSettings>('/settings/public', { tags: ['settings'], revalidate: 60 });
   const site = settings.siteUrl.replace(/\/$/, '');
-  return {
+  return buildPageMetadata({
     title: settings.siteTitle,
     description: settings.defaultSeoDescription || settings.siteSubtitle || settings.siteTitle,
-    alternates: buildAlternates(`${site}/`, settings.siteTitle),
-  };
+    canonical: `${site}/`,
+    siteTitle: settings.siteTitle,
+    siteUrl: site,
+  });
 }
 
 export default async function HomePage({
@@ -35,7 +39,7 @@ export default async function HomePage({
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_240px]">
       <section className="space-y-4">
-        {posts.items.length === 0 ? <p className="text-slate-500">暂无已发布文章</p> : null}
+        {posts.items.length === 0 ? <p className="text-muted-foreground">暂无已发布文章</p> : null}
         {posts.items.map((post) => (
           <PostCard key={post.id} post={post} />
         ))}
@@ -58,7 +62,7 @@ export default async function HomePage({
           <h2 className="mb-2 font-semibold">标签</h2>
           <div className="flex flex-wrap gap-2">
             {tags.map((t) => (
-              <Link key={t.id} href={`/tags/${t.slug}`} className="rounded bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
+              <Link key={t.id} href={`/tags/${t.slug}`} className="rounded bg-muted px-2 py-0.5 text-muted-foreground">
                 {t.name}
               </Link>
             ))}
